@@ -1,0 +1,32 @@
+# Virtual environments
+.venv/
+env/
+venv/
+
+# Old Files
+dataunderstanding/
+dpp/
+old/
+recsysexperiment/
+eda_outputs/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+# *.ipynb
+.ipynb_checkpoints/
+
+*.parquet
+artifacts/
+data/retailrocket/
+data/*.csv
+data/*.parquet
+#*.csv
+
+# OS
+.DS_Store
+
+# VSCode
+.vscode/
+
