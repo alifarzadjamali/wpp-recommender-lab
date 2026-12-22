@@ -1,6 +1,80 @@
 # Recommendation lab
 
-A small place to explore event data and compare three recommenders. The WPP files are private and are not included. You can run the made-up demo data straight away, or use the public Retailrocket event log.
+[![CI](https://github.com/alifarzadjamali/wpp-recommender-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/alifarzadjamali/wpp-recommender-lab/actions/workflows/ci.yml)
+
+A public rebuild of the engineering behind a recommendation platform I delivered to World Privilege Plus (WPP), a rewards business with more than 4 million members, in 2025–2026. The delivered system covered data preparation, model training, predictions and business reporting, used Python, FastAPI, DuckDB and Parquet, and was handed over to the business. Its code and data are private.
+
+This repository reproduces the parts that can be shown in public, on public data:
+
+- an offline lab that compares three recommenders on one time split, with cold-start cohorts;
+- a FastAPI service that loads a trained model bundle at startup and serves recommendations and similar items, with Prometheus metrics;
+- a Docker image, a compose file and CI that tests the code and queries a running container.
+
+No WPP data, credentials, client-specific business logic or internal names are in this repository. The service is written fresh on the public [Retailrocket](https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset) schema and a small invented demo dataset.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    E[Event log<br/>demo or Retailrocket] --> L[data/<br/>schema checks, time split]
+    L --> R[run.py<br/>V1 · V2 · V3 offline comparison]
+    R --> C[artifacts/comparison.csv]
+    L --> B[service/build.py<br/>fit V1 on training slice]
+    B --> M[model.pkl + manifest.json<br/>SHA-256 checked]
+    M --> S[FastAPI service]
+    S --> H["/health"]
+    S --> U["/recommend/{user_id}"]
+    S --> I["/similar/{item_id}"]
+    S --> P["/metrics (Prometheus)"]
+```
+
+The service serves V1, the hybrid baseline, because it ranked best for users with history in the full Retailrocket run below and needs no GPU or torch at serving time. The image installs only `requirements-service.txt`.
+
+## Run the service
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python -m service.build --source demo            # writes artifacts/service/
+python -m service                                 # http://127.0.0.1:8000/docs
+curl "localhost:8000/recommend/u1?k=5"
+```
+
+Or with Docker, which bakes a demo bundle into the image:
+
+```bash
+docker compose up --build
+```
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /health` | Status and the loaded model's source, training cutoff, user and item counts |
+| `GET /recommend/{user_id}?k=10` | Top-k unseen items. `known_user: false` means the popularity fallback was used |
+| `GET /similar/{item_id}?k=10` | Items with similar latent factors and co-visits; items without training events fall back to their category (`strategy` says which) |
+| `GET /metrics` | Request counts and latency by route template, fallback counts, model info |
+
+Design choices:
+
+- **Startup loading.** The bundle is loaded once in the FastAPI lifespan. A missing or tampered bundle stops the service at startup instead of failing on the first request.
+- **Checksummed artifact.** `manifest.json` stores the bundle's SHA-256 and format version; loading refuses a mismatch. Pickles can run code when loaded, so the service only loads bundles built by `service/build.py`.
+- **Metric labels.** Requests are labelled by route template (`/recommend/{user_id}`), not by the raw path, so user and item IDs cannot explode metric cardinality.
+- **Same split as the offline lab.** The bundle is fitted on the training slice of the same 70/15/15 time split that `run.py` evaluates.
+
+To serve Retailrocket instead, build a bundle with `python -m service.build --source retailrocket --path data/retailrocket --output artifacts/bundles/retailrocket` and start compose with `RECSYS_BUNDLE_DIR=/bundles/retailrocket`.
+
+## Offline results on Retailrocket
+
+From the full-event-log run documented in [docs/retailrocket-results.md](docs/retailrocket-results.md) (held-out test, cutoff 10):
+
+| Group | Model | Users | Recall | NDCG |
+| --- | --- | ---: | ---: | ---: |
+| Warm users | V1 baseline | 264 | 0.02155 | 0.01355 |
+| Warm users | V2 neural | 264 | 0.00343 | 0.00320 |
+| Warm users | V3 HSTU-style | 264 | 0.00126 | 0.00051 |
+| New users after one event | V1 baseline | 191 | 0.26091 | 0.15766 |
+| New users after one event | V2 neural | 191 | 0.03578 | 0.01878 |
+| New users after one event | V3 HSTU-style | 191 | 0.03334 | 0.01666 |
+
+V1 wins under that run's training budget and split. These are offline ranking scores on sparse data; they do not measure clicks caused by recommendations. The linked report has the full table and its limits.
 
 ## Layout
 
@@ -10,11 +84,12 @@ A small place to explore event data and compare three recommenders. The WPP file
 | `analytics/` | EDA tables and ranking metrics |
 | `dashboard/` | Streamlit app |
 | `models/` | V1 hybrid baseline, V2 neural two-tower, V3 HSTU-style sequence model |
-| `tests/` | Small tests for splits, tuning, ranking, and model output |
+| `service/` | Model bundle build and load, FastAPI app, Prometheus metrics |
+| `tests/` | Tests for splits, ranking, model output, the bundle, the API and an end-to-end smoke run |
 
 The models all score the same catalog at the same cutoff. The dashboard reads saved comparison results, so opening a page does not train three models.
 
-## Try it
+## Try the offline lab
 
 Use Python 3.11 or 3.12. From the repo root:
 
@@ -22,8 +97,8 @@ Use Python 3.11 or 3.12. From the repo root:
 python -m venv .venv
 # On Windows: .venv\Scripts\activate
 # On macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-python -m unittest discover -s tests
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest -q
 python run.py --source demo --epochs 3
 streamlit run dashboard/app.py
 ```
