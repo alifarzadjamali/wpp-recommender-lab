@@ -1,0 +1,9 @@
+.git
+.venv
+**/__pycache__
+artifacts
+data/retailrocket
+*.parquet
+*.csv
+dashboard
+tests

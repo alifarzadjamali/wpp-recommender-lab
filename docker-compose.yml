@@ -1,0 +1,12 @@
+services:
+  recommender:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # Default: the demo bundle baked into the image. To serve another bundle, build it
+      # into ./artifacts/bundles/<name> and set RECSYS_BUNDLE_DIR=/bundles/<name>.
+      RECSYS_BUNDLE_DIR: ${RECSYS_BUNDLE_DIR:-/app/artifacts/service}
+    volumes:
+      - ./artifacts/bundles:/bundles:ro
+    restart: unless-stopped
