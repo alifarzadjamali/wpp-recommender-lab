@@ -10,7 +10,7 @@ This repository reproduces the parts that can be shown in public, on public data
 - a FastAPI service that loads a trained model bundle at startup and serves recommendations and similar items, with Prometheus metrics;
 - a Docker image, a compose file and CI that tests the code and queries a running container.
 
-No WPP data, credentials, client-specific business logic or internal names are in this repository. The service is written fresh on the public [Retailrocket](https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset) schema and a small invented demo dataset.
+No WPP data, credentials or client-specific business logic are in this repository or its Git history. The service is written fresh on the public [Retailrocket](https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset) schema and a small invented demo dataset.
 
 ## Architecture
 
@@ -76,6 +76,13 @@ From the full-event-log run documented in [docs/retailrocket-results.md](docs/re
 
 V1 wins under that run's training budget and split. These are offline ranking scores on sparse data; they do not measure clicks caused by recommendations. The linked report has the full table and its limits.
 
+## Limitations
+
+- Retailrocket is a shop event log, not a rewards programme, so these scores say nothing about the delivered WPP system.
+- Recall and NDCG are low in absolute terms because the data is sparse and only 264 warm users were sampled.
+- The neural models had a small training budget; V1 winning here does not show that it would win with full training.
+- The service loads one fixed bundle. There is no online retraining, authentication or A/B testing.
+
 ## Layout
 
 | Folder | What lives there |
@@ -137,4 +144,4 @@ We use a global time split: 70% train, 15% validation, 15% test. Training uses o
 
 ## Data and license notes
 
-This code is MIT licensed. That license does not cover WPP data or external datasets. Older Git history may contain data-derived notebook outputs, so review the history before sharing a fork. See [the data notes](docs/data.md) for the schema mapping and limits of the public replacement.
+This code is MIT licensed. That license does not cover WPP data or external datasets. See [the data notes](docs/data.md) for the schema mapping and limits of the public replacement.
